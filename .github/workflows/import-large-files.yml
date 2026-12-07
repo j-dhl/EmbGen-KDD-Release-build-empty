@@ -1,0 +1,90 @@
+name: import-large-files
+
+# Five files in EmbGen-KDD-Release sit above the size ceiling of the write path
+# that built this repository, so every commit after "Add EmbGen prompt templates"
+# stopped short of them: docs/embGen_diagram.png (851 KiB),
+# src/py/data/pipeline.py, src/py/data/clustering/cluster.py,
+# tools/mirror_parity.py and src/py/data/embgen/proximity_generator.py.
+# Without tools/mirror_parity.py every offline suite dies on import, and the
+# README's pipeline diagram does not render.
+#
+# This job imports exactly those five paths from the pinned commit, refuses to
+# commit unless each one's sha256 matches, and runs the offline suites before it
+# records anything. Re-running it is a no-op once the paths are in place.
+
+on:
+  push:
+    paths:
+      - .github/workflows/import-large-files.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  SRC_REPO: j-dhl/EmbGen-KDD-Release
+  COMMIT: 0f59a6359ba4163f69bde8f131633a05e0a503a8
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extract the five paths from the pinned commit
+        run: |
+          set -euo pipefail
+          git clone --quiet --bare "https://github.com/${SRC_REPO}.git" src.git
+          git -C src.git cat-file -e "${COMMIT}^{commit}"
+          git -C src.git archive --format=tar "${COMMIT}" -- \
+            docs/embGen_diagram.png \
+            src/py/data/clustering/cluster.py \
+            src/py/data/embgen/proximity_generator.py \
+            src/py/data/pipeline.py \
+            tools/mirror_parity.py |
+            tar -x -C "$PWD"
+
+      - name: Verify each file against the import manifest
+        run: |
+          set -euo pipefail
+          check() {
+            actual=$(sha256sum "$2" | cut -d' ' -f1)
+            if [ "$actual" != "$1" ]; then
+              echo "sha256 mismatch for $2" >&2
+              echo "  expected $1" >&2
+              echo "  actual   $actual" >&2
+              exit 1
+            fi
+            echo "ok $2"
+          }
+          check 0e4e4f8dfb0d0d71ec9555d8646b0bed38261fbf4b9204a08ddd0160d91746b5 docs/embGen_diagram.png
+          check 906a0c77110274c9e4e0145ce694d1883136d3f463cd2b3bc195fb3b98da34fc src/py/data/clustering/cluster.py
+          check e42e06ca2f13413b21931f7a2164d740ec4e43640cd26a41b80a8da517ed1687 src/py/data/embgen/proximity_generator.py
+          check 26bdb629ba3e7c96ccec802c5b280df52381978155e01c4b712ef418e80090b1 src/py/data/pipeline.py
+          check dd8d7e087dc63c5b3b0162a4ca5161da916c2b8be31ee4dde3d0369d5a76f7c7 tools/mirror_parity.py
+
+      - name: Run the offline suites the imported module is responsible for
+        run: |
+          set -euo pipefail
+          for t in tools/test_*.py; do
+            echo "--- $t"
+            python3 "$t"
+          done
+
+      - name: Commit and push only if something changed
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- \
+            docs/embGen_diagram.png \
+            src/py/data/clustering/cluster.py \
+            src/py/data/embgen/proximity_generator.py \
+            src/py/data/pipeline.py \
+            tools/mirror_parity.py
+          if git diff --cached --quiet; then
+            echo "already imported; nothing to commit"
+            exit 0
+          fi
+          git commit -m "Import the five files over the write ceiling, byte-identical to 0f59a63"
+          git push
