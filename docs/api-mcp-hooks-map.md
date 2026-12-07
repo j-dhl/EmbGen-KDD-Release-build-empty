@@ -172,23 +172,31 @@ writer could produce, not things already there.
 ### The scan's blind spot, measured
 
 None of the ten workflows declares `contents: write`, so `WRITE_GRANT` reports
-"no write grant" for all five legs. At the `virtual-environments` tip that is a
-false negative:
+"no write grant" for all five legs. Treating that as "cannot write" is a
+mistake, and the `virtual-environments` tip is where it shows:
 
 | Workflow | Trigger | Can write? | Why |
 |---|---|---|---|
-| `merge_pull_request.yml` | `repository_dispatch: [merge-pr]` | repository contents | `git checkout`, `git merge`, `git push origin <branch>-docs`; approves with `secrets.PRAPPROVAL_SECRET` |
-| `create_pull_request.yml` | `repository_dispatch` | repository contents | `git push` plus `actions/github-script` with a token |
-| `update_github_release.yml` | `repository_dispatch: [update-github-release]` | releases | `github.repos.updateRelease` with `GITHUB_TOKEN` |
-| `create_github_release.yml` | `repository_dispatch` | releases | release action with `GITHUB_TOKEN` |
+| `merge_pull_request.yml` | `repository_dispatch: [merge-pr]` | repository contents, if its token may push | `git checkout`, `git merge`, `git push origin <branch>-docs` with the checkout token; approves with `secrets.PRAPPROVAL_SECRET` |
+| `create_pull_request.yml` | `repository_dispatch: [create-pr]` | repository contents, if its token may push | `git push` of `<branch>-docs` with the checkout token; opens the PR with `GITHUB_TOKEN`; requests reviewers with `secrets.PRAPPROVAL_SECRET` |
+| `update_github_release.yml` | `repository_dispatch: [update-github-release]` | releases, if its token may write | `github.repos.updateRelease` with `GITHUB_TOKEN` |
+| `create_github_release.yml` | `repository_dispatch: [create-github-release]` | releases, if its token may write | `actions/create-release@v1.1.1` with `GITHUB_TOKEN` |
 | `linter.yml` | `pull_request` | token only | no write call in the file; passes `GITHUB_TOKEN` to `super-linter` |
 | `codeql-analysis.yml` | `push` | no | job-level `permissions: contents: read, security-events: write` |
 
-A workflow that declares no `permissions:` block inherits the repository's
-default, which for repositories of this vintage is read/write. The write
-capability is real and the regex cannot see it, because it looks for a grant
-these workflows never needed to state. `mobileapp-beta/deploy.yml` shows what a
-declared block looks like — `contents: read`, `pages: write`, `id-token: write`.
+The regex answers a narrower question than it looks like it does. A workflow
+that declares no `permissions:` block does not thereby lack write access: it
+inherits the repository default, which is not in the tree, and one of these
+workflows does not rely on that default at all — `merge_pull_request.yml`
+approves with `secrets.PRAPPROVAL_SECRET`, a separate credential. These mirrors
+were created on 2026-12-05, so whether the `GITHUB_TOKEN` steps may push today
+is a setting made outside the repository, and a tree-only scan cannot see a
+setting. What the scan can say is only that no workflow declares the grant it
+would need; what it cannot say is that none of them can write.
+
+`mobileapp-beta/deploy.yml` shows what a declared block looks like —
+`contents: read`, `pages: write`, `id-token: write` — and is the one tip where
+the question is settled by the file itself.
 
 Two more facts about the tips that matter to this surface:
 
@@ -219,7 +227,7 @@ marker file never appears (`hooks_outcomes`, `tools/offensive_harness.py:406`).
 | Is the mirror's content identical to upstream, per path and mode? | yes, unless a relocation map explains the difference |
 | Are ref names consistent? | `--refs mirror` reports refs only the mirror has; `strict` also reports upstream refs it lacks |
 | Could reading the mirror execute anything? | no: no checkout, no filter driver; hooks are never invoked by `ls-tree` or `cat-file` |
-| Can the mirror rewrite itself after the pass? | **not answered** by the checker; the only scan is a regex that misses inherited grants |
+| Can the mirror rewrite itself after the pass? | **not answered** by the checker: the only scan reads declared grants, and these workflows declare none |
 | Was the mirror written by an authorized writer? | **not answered**: writer authorization is not observable here |
 | Is a commit carrying the owner's name the owner's? | **not answered**: writer commits are unsigned and unmarked |
 
