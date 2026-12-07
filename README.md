@@ -168,7 +168,7 @@ The final dataset is a list of `(system_prompt, question, answer)` triples in JS
 
 ## Repository documentation
 
-The mirror-verification work in `tools/` is written up in three passes, meant to be read in this order:
+The work on the five mirrors and the tooling that verifies them is written up in three passes, meant to be read in this order:
 
 - [`docs/mirror-attack-map.md`](docs/mirror-attack-map.md) — the three ways a mirror can change without the checker being asked, the harness that attacks each surface, and the blind spots it records rather than hides.
 - [`docs/mirror-exposure-audit.md`](docs/mirror-exposure-audit.md) — what publishing the five mirrors exposed across their entire history, object by object scanned and every finding assessed.
