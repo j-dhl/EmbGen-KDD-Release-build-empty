@@ -1,0 +1,49 @@
+name: attach-snapshot-assets
+
+on:
+  push:
+    paths:
+      - .github/workflows/attach-snapshot-assets.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  SRC_REPO: j-dhl/EmbGen-KDD-Release
+  COMMIT: 0f59a6359ba4163f69bde8f131633a05e0a503a8
+  TAG: snapshot-0f59a63
+
+jobs:
+  attach:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Build single-ref bundle
+        run: |
+          set -euo pipefail
+          git clone --quiet --bare "https://github.com/${SRC_REPO}.git" src.git
+          git -C src.git cat-file -e "${COMMIT}^{commit}"
+          git -C src.git update-ref refs/heads/main "${COMMIT}"
+          git -C src.git symbolic-ref HEAD refs/heads/main
+          git -C src.git bundle create "$PWD/embgen-kdd-0f59a63.bundle" refs/heads/main
+          git -C src.git bundle list-heads "$PWD/embgen-kdd-0f59a63.bundle"
+          git -C src.git bundle verify "$PWD/embgen-kdd-0f59a63.bundle"
+
+      - name: Fetch GitHub's source tarball
+        run: |
+          set -euo pipefail
+          curl -fsSL -o embgen-kdd-0f59a63.tar.gz "https://codeload.github.com/${SRC_REPO}/tar.gz/${COMMIT}"
+
+      - name: Report sizes and hashes
+        run: |
+          set -euo pipefail
+          ls -l embgen-kdd-0f59a63.bundle embgen-kdd-0f59a63.tar.gz
+          sha256sum embgen-kdd-0f59a63.bundle embgen-kdd-0f59a63.tar.gz
+
+      - name: Attach to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release upload "${TAG}" embgen-kdd-0f59a63.bundle embgen-kdd-0f59a63.tar.gz \
+            --repo "${{ github.repository }}" --clobber
