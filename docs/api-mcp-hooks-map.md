@@ -29,7 +29,7 @@ mirror, which is the property the attack map's `writer` surface assumes.
 
 Request headers are fixed: `Accept: application/vnd.github+json`,
 `User-Agent: mirror-parity`, `Authorization: Bearer` only when a token is set,
-`If-None-Match` only when a cached ETag exists (`:407`).
+`If-None-Match` only when a cached ETag exists (`:418`).
 
 ### What each answer has to satisfy
 
@@ -137,14 +137,24 @@ caller sends. One file per commit unless the multi-file operation is used.
    `EmbGen-KDD-Release` (46,298 B and up) were absent from this repository
    while every file at or below 35,819 B was present and byte-identical. That
    is consistent with a fixed per-file write limit somewhere between 35,819 and
-   46,298 bytes. The bracket is evidence; the exact number was not measured.
+   46,298 bytes; the bracket is evidence, the exact number was not measured.
+   This repository then supplies the control: `b9299c4`, authored by
+   `github-actions[bot]`, imports all five — `docs/embGen_diagram.png` at
+   871,448 B among them — and all five are byte-identical, blob for blob, to
+   upstream `0f59a63`. The ceiling belongs to the writer, not to GitHub: a
+   workflow with a checkout writes past it. One of the five was
+   `tools/mirror_parity.py`, the tool this document maps, too large to have
+   been written through the path it describes.
 4. **There is a second, self-hosted writer with different limits.**
    `symfony-docker-compose` history carries `restore-missing-files.yml`
    (deleted at its tip, `6a3d093`): push-triggered on its own path,
    `permissions: contents: write`, `MAXB=350000`, refuses files containing a NUL
    byte, copies missing upstream files, commits as `mirror-restore`, `git
    push`. The writing path therefore has two forms with two ceilings and two
-   identities, and only the workflow form is visible in history.
+   identities, and only the workflow form is visible in history. This
+   repository has its own instance: `b9299c4` is that second writer, a
+   workflow's commit under a bot identity, and it is the reason the five files
+   exist here at all.
 
 ### What stays unknowable
 
@@ -231,39 +241,46 @@ marker file never appears (`hooks_outcomes`, `tools/offensive_harness.py:406`).
 
 ## Reproduction
 
-The counts, the declared grants and the push/token signals come from this
-loop; each row's trigger is that file's own `on:` block. Re-running it clones
-fresh and cleans up, so a second run cannot answer with a stale clone.
+One `tip=`/`files=`/`.gitattributes=` line per leg reproduces the first table;
+one line per workflow reproduces the grant, push, token and `perms` columns of
+the second. The two `Trigger` columns are the only parts read by hand, from
+each file's own `on:` block. Re-running clones fresh and cleans up, so a second
+run cannot answer with a stale clone.
 
 ```sh
 # the api client's promises
 python3 tools/test_mirror_parity.py        # 41 checks, including the retry and cache paths
 python3 tools/test_offensive_harness.py    # 19 checks; 7 scenarios target the api surface
 
-# the hooks inventory above, from the matrix and the tips themselves
+# both tables above, from the matrix and the tips themselves
 set -euo pipefail
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 
 for spec in $(jq -r '.legs[] | "\(.name)=\(.mirror)"' tools/mirror_matrix.json); do
   name=${spec%%=*}; repo=${spec#*=}; repo=${repo%@*}
   git clone --quiet --bare "https://github.com/$repo" "$tmp/$name.git"
+  live=no; git -C "$tmp/$name.git" cat-file -e main:.gitattributes 2>/dev/null && live=yes
+  printf '%-28s tip=%s files=%s .gitattributes=%s\n' "$name" \
+    "$(git -C "$tmp/$name.git" rev-parse --short=10 main)" \
+    "$(git -C "$tmp/$name.git" ls-tree -r main --name-only | wc -l)" "$live"
   git -C "$tmp/$name.git" ls-tree -r main --name-only -- .github/workflows |
   while read -r f; do
     body=$(git -C "$tmp/$name.git" cat-file blob \
       "$(git -C "$tmp/$name.git" ls-tree main -- "$f" | awk '{print $3}')")
     perms=$(printf '%s' "$body" | grep -oE \
       '(contents|pages|id-token|security-events|actions): *[a-z-]+' | paste -sd, - || true)
-    printf '%-28s %-42s contents:write=%s git-push=%s token=%s perms=%s\n' "$name" \
+    printf '    %-38s contents:write=%s git-push=%s token=%s perms=%s\n' \
       "${f#.github/workflows/}" \
       "$(printf '%s' "$body" | grep -cE '^[[:space:]]*contents:[[:space:]]*write' || true)" \
       "$(printf '%s' "$body" | grep -cE 'git push' || true)" \
       "$(printf '%s' "$body" | grep -cE 'GITHUB_TOKEN|secrets\.[A-Z_]*TOKEN' || true)" \
       "${perms:-none}"
   done
-done        # 10 rows, every contents:write 0, git-push 1 on two of them
+done        # 5 leg lines, 10 workflow lines; every contents:write 0
 
 # the writer's evidence
 #   commit d85a1ae (empty blob, invalid workflow) and run 47763013282 (failure)
 #   commit 3e16ccb (the real delete)
+#   commit b9299c4 (five files over the ceiling, written by a workflow)
 #   symfony-docker-compose 6a3d093^:.github/workflows/restore-missing-files.yml
 ```
