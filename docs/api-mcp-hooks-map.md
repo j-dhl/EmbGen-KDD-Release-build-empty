@@ -184,7 +184,7 @@ mistake, and the `virtual-environments` tip is where it shows:
 | `update_github_release.yml` | `repository_dispatch: [update-github-release]` | releases, if its token may write | `github.repos.updateRelease` with `GITHUB_TOKEN` |
 | `create_github_release.yml` | `repository_dispatch: [create-github-release]` | releases, if its token may write | `actions/create-release@v1.1.1` with `GITHUB_TOKEN` |
 | `linter.yml` | `pull_request` | token only | no write call in the file; passes `GITHUB_TOKEN` to `super-linter` |
-| `codeql-analysis.yml` | `push` | no | job-level `permissions: contents: read, security-events: write` |
+| `codeql-analysis.yml` | `push`, `pull_request`, `schedule` | no | job-level `permissions: actions: read, contents: read, security-events: write` |
 
 The regex answers a narrower question than it looks like it does. A workflow
 that declares no `permissions:` block does not thereby lack write access: it
@@ -198,8 +198,8 @@ setting. What the scan can say is only that no workflow declares the grant it
 would need; what it cannot say is that none of them can write.
 
 `mobileapp-beta/deploy.yml` shows what a declared block looks like —
-`contents: read`, `pages: write`, `id-token: write` — and is the one tip where
-the question is settled by the file itself.
+`contents: read`, `pages: write`, `id-token: write` — and is the one tip whose
+`contents` access is settled by the file itself.
 
 One more tip matters in the other direction. `security-checker/checker.yml`
 runs on pushes to `master`, downloads `local-php-security-checker` 2.0.4 from a
@@ -231,8 +231,9 @@ marker file never appears (`hooks_outcomes`, `tools/offensive_harness.py:406`).
 
 ## Reproduction
 
-The counts, the grant column and the push/token signals come from this loop;
-each row's trigger is that file's own `on:` block.
+The counts, the declared grants and the push/token signals come from this
+loop; each row's trigger is that file's own `on:` block. Re-running it clones
+fresh and cleans up, so a second run cannot answer with a stale clone.
 
 ```sh
 # the api client's promises
@@ -240,18 +241,24 @@ python3 tools/test_mirror_parity.py        # 41 checks, including the retry and 
 python3 tools/test_offensive_harness.py    # 19 checks; 7 scenarios target the api surface
 
 # the hooks inventory above, from the matrix and the tips themselves
+set -euo pipefail
+tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+
 for spec in $(jq -r '.legs[] | "\(.name)=\(.mirror)"' tools/mirror_matrix.json); do
   name=${spec%%=*}; repo=${spec#*=}; repo=${repo%@*}
-  git clone --quiet --bare "https://github.com/$repo" "/tmp/$name.git"
-  git -C "/tmp/$name.git" ls-tree -r main --name-only -- .github/workflows |
+  git clone --quiet --bare "https://github.com/$repo" "$tmp/$name.git"
+  git -C "$tmp/$name.git" ls-tree -r main --name-only -- .github/workflows |
   while read -r f; do
-    body=$(git -C "/tmp/$name.git" cat-file blob \
-      "$(git -C "/tmp/$name.git" ls-tree main -- "$f" | awk '{print $3}')")
-    printf '%-28s %-42s contents:write=%s git-push=%s token=%s\n' "$name" \
+    body=$(git -C "$tmp/$name.git" cat-file blob \
+      "$(git -C "$tmp/$name.git" ls-tree main -- "$f" | awk '{print $3}')")
+    perms=$(printf '%s' "$body" | grep -oE \
+      '(contents|pages|id-token|security-events|actions): *[a-z-]+' | paste -sd, - || true)
+    printf '%-28s %-42s contents:write=%s git-push=%s token=%s perms=%s\n' "$name" \
       "${f#.github/workflows/}" \
-      "$(printf '%s' "$body" | grep -cE '^[[:space:]]*contents:[[:space:]]*write')" \
-      "$(printf '%s' "$body" | grep -cE 'git push')" \
-      "$(printf '%s' "$body" | grep -cE 'GITHUB_TOKEN|secrets\.[A-Z_]*TOKEN')"
+      "$(printf '%s' "$body" | grep -cE '^[[:space:]]*contents:[[:space:]]*write' || true)" \
+      "$(printf '%s' "$body" | grep -cE 'git push' || true)" \
+      "$(printf '%s' "$body" | grep -cE 'GITHUB_TOKEN|secrets\.[A-Z_]*TOKEN' || true)" \
+      "${perms:-none}"
   done
 done        # 10 rows, every contents:write 0, git-push 1 on two of them
 
