@@ -21,6 +21,9 @@ each one gets its own group of scenarios.
 | `writer` | The mirror-writing path — the GitHub integration / MCP tool that performs mirror updates — and what a writer can leave behind | `tools/mirror_parity.py`'s `compare`, `compare_refs`, `write_ledger` |
 | `api` | The REST client, attacked with a hostile server | `GitHub._fetch`, `_record_quota`, `_cache_key`, `commit_tree` |
 
+How each of these behaves when the code and the live tips are read, rather than
+modelled, is reverse-engineered in `docs/api-mcp-hooks-map.md`.
+
 `symfony-docker-compose` history already contains an instance of the `hooks`
 surface: `.github/workflows/restore-missing-files.yml`, deleted at `6a3d093`,
 which carried `permissions: contents: write` and ran `git push`. That file is
