@@ -1,9 +1,9 @@
 # API, MCP and hooks — surface map and reverse engineering — 2026-12-07
 
-`docs/mirror-attack-map.md` names three surfaces and records two limits on what
-it could say about them: the writer is "modelled, not called", and the
-repositories the harness attacks are synthetic. This document goes after the
-same three surfaces with the code and the real tips in front of it.
+`docs/mirror-attack-map.md` names three surfaces and records two limits: the
+writer is "modelled, not called", and the harness repositories are synthetic.
+This document goes after the same three surfaces with the code and the real
+tips in front of it.
 
 Nothing here modified a mirror. Every repository read below was cloned
 anonymously, listed with `git ls-tree`, and never checked out, so no hook,
@@ -94,10 +94,12 @@ and the recursive listing agree, and that every mode survives the walk.
 back to the API only when git raises (`:1037`, `:1121`). Each leg prints the
 backend that read it, so a fallback that spends quota is never silent.
 
-Blobs are the one place the API can lie by omission: above its inline limit it
-answers with `encoding: "none"` and empty content. The client refuses that
-shape rather than comparing an empty payload (`:504`), so an unreadable blob is
-an error and never a false parity.
+Blobs are where the API could lie by omission: an answer that is not base64
+would decode to nothing, and `encoding: "none"` with empty content is the
+shape the guard names. The client refuses it rather than comparing an empty
+payload (`:504`), so an unreadable blob is an error and never a false parity.
+What makes GitHub answer that way is not established here, and the guard does
+not depend on knowing.
 
 ## mcp — the writer
 
@@ -108,12 +110,12 @@ make the writer's contract measurable, which the attack map could not.
 
 ### The mutation vocabulary
 
-| Operation | Commits | What it does |
-|---|---|---|
-| create or update one file | 1 | content is auto-encoded; author is the authenticated account |
-| delete one file | 1 | a separate operation; content has no delete mode |
-| commit several files | 1 | atomic upserts and deletes, `base_branch` for a new branch, retries on a non-fast-forward |
-| update a reference | 0 | can force-move a branch |
+| Operation | Commits | Provenance | What it does |
+|---|---|---|---|
+| create or update one file | 1 | observed here | content is auto-encoded; author is the authenticated account |
+| delete one file | 1 | observed here | a separate operation; content has no delete mode |
+| commit several files | 1 | tool contract | atomic upserts and deletes, `base_branch` for a new branch, retries on a non-fast-forward |
+| update a reference | 0 | tool contract | can force-move a branch |
 
 Every commit written this way is the account's own — `j-dhl <jdhlxyz@gmail.com>`
 — unsigned, with no marker that an agent wrote it. A writer's commit is
@@ -186,9 +188,10 @@ mistake, and the `virtual-environments` tip is where it shows:
 
 The regex answers a narrower question than it looks like it does. A workflow
 that declares no `permissions:` block does not thereby lack write access: it
-inherits the repository default, which is not in the tree, and one of these
-workflows does not rely on that default at all — `merge_pull_request.yml`
-approves with `secrets.PRAPPROVAL_SECRET`, a separate credential. These mirrors
+inherits the repository default, which is not in the tree, and one of its
+steps reaches for a credential that is not the default — the approval in
+`merge_pull_request.yml` uses `secrets.PRAPPROVAL_SECRET`, while the push in
+the same workflow uses the checkout token. These mirrors
 were created on 2026-12-05, so whether the `GITHUB_TOKEN` steps may push today
 is a setting made outside the repository, and a tree-only scan cannot see a
 setting. What the scan can say is only that no workflow declares the grant it
@@ -198,16 +201,11 @@ would need; what it cannot say is that none of them can write.
 `contents: read`, `pages: write`, `id-token: write` — and is the one tip where
 the question is settled by the file itself.
 
-Two more facts about the tips that matter to this surface:
-
-- `security-checker/checker.yml` runs on pushes to `master` and downloads
-  `local-php-security-checker` 2.0.4 from a release URL and executes it. It
-  cannot write the repository; it can run whatever that URL serves, which is
-  the `hooks` surface in its other form — code chosen by someone else, running
-  on the mirror's own runner.
-- `restore-missing-files.yml` was a write-granted workflow at `6a3d093^`. It is
-  gone from the tip but still fetchable by SHA: the exposure recorded in
-  `docs/mirror-exposure-audit.md`, from the other side.
+One more tip matters in the other direction. `security-checker/checker.yml`
+runs on pushes to `master`, downloads `local-php-security-checker` 2.0.4 from a
+release URL and executes it. It cannot write the repository; it can run
+whatever that URL serves — code chosen by someone else, on the mirror's own
+runner — which is the `hooks` surface in its second form.
 
 ### Why the reader is untouched by any of it
 
@@ -233,15 +231,29 @@ marker file never appears (`hooks_outcomes`, `tools/offensive_harness.py:406`).
 
 ## Reproduction
 
+The counts, the grant column and the push/token signals come from this loop;
+each row's trigger is that file's own `on:` block.
+
 ```sh
 # the api client's promises
 python3 tools/test_mirror_parity.py        # 41 checks, including the retry and cache paths
 python3 tools/test_offensive_harness.py    # 19 checks; 7 scenarios target the api surface
 
-# the hooks inventory above, per tip
-git clone --bare https://github.com/j-dhl/virtual-environments /tmp/ve
-git -C /tmp/ve ls-tree -r main -- .github/workflows
-git -C /tmp/ve cat-file blob <sha>          # each workflow, then grep for contents: write, git push
+# the hooks inventory above, from the matrix and the tips themselves
+for spec in $(jq -r '.legs[] | "\(.name)=\(.mirror)"' tools/mirror_matrix.json); do
+  name=${spec%%=*}; repo=${spec#*=}; repo=${repo%@*}
+  git clone --quiet --bare "https://github.com/$repo" "/tmp/$name.git"
+  git -C "/tmp/$name.git" ls-tree -r main --name-only -- .github/workflows |
+  while read -r f; do
+    body=$(git -C "/tmp/$name.git" cat-file blob \
+      "$(git -C "/tmp/$name.git" ls-tree main -- "$f" | awk '{print $3}')")
+    printf '%-28s %-42s contents:write=%s git-push=%s token=%s\n' "$name" \
+      "${f#.github/workflows/}" \
+      "$(printf '%s' "$body" | grep -cE '^[[:space:]]*contents:[[:space:]]*write')" \
+      "$(printf '%s' "$body" | grep -cE 'git push')" \
+      "$(printf '%s' "$body" | grep -cE 'GITHUB_TOKEN|secrets\.[A-Z_]*TOKEN')"
+  done
+done        # 10 rows, every contents:write 0, git-push 1 on two of them
 
 # the writer's evidence
 #   commit d85a1ae (empty blob, invalid workflow) and run 47763013282 (failure)
