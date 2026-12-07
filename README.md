@@ -1,8 +1,8 @@
 ## Legal Disclaimer
 
-This repository is published by Commonwealth Bank of Australia for research, educational and community purposes only. It is not financial, investment, legal, tax or model-performance advice and must not be relied upon as such. It does not represent the systems, models or controls CBA uses in production, nor any commitment by CBA to adopt or use the content in production.
+This repository is published by Commonwealth Bank of Australia for research, educational and community purposes only. It is not financial, investment, legal, tax or model-performance advice and must not be relied upon as such. It does not represent the systems, models or controls CBA uses in production, nor any commitment by CBA to adopt or use the content in production.
 
-The content is provided “as is”, without warranty of any kind. To the maximum extent permitted by law, CBA excludes liability arising from or in connection with the content or its use. Views expressed by individual contributors are their own and do not necessarily represent the official views of CBA.
+The content is provided “as is”, without warranty of any kind. To the maximum extent permitted by law, CBA excludes liability arising from or in connection with the content or its use. Views expressed by individual contributors are their own and do not necessarily represent the official views of CBA.
 
 ---
 
@@ -163,3 +163,13 @@ data/output/
 ```
 
 The final dataset is a list of `(system_prompt, question, answer)` triples in JSON format, ready for instruction fine-tuning.
+
+---
+
+## Repository documentation
+
+The mirror-verification work in `tools/` is written up in three passes, meant to be read in this order:
+
+- [`docs/mirror-attack-map.md`](docs/mirror-attack-map.md) — the three ways a mirror can change without the checker being asked, the harness that attacks each surface, and the blind spots it records rather than hides.
+- [`docs/mirror-exposure-audit.md`](docs/mirror-exposure-audit.md) — what publishing the five mirrors exposed across their entire history, object by object scanned and every finding assessed.
+- [`docs/api-mcp-hooks-map.md`](docs/api-mcp-hooks-map.md) — those same three surfaces read directly: the client's four GET requests, the writing tool's contract and hazards, and what the tips' workflows actually run.
