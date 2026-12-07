@@ -24,11 +24,15 @@ jobs:
           git config user.name KaiJRouse
           git config user.email 82647492+KaiJDect@users.noreply.github.com
       - name: Stage
-        run: git add src/py/data/pipeline.py src/py/data/clustering/cluster.py src/py/data/embgen/proximity_generator.py tools/mirror_parity.py docs/embGen_diagram.png
+        run: |
+          git add src/py/data/pipeline.py src/py/data/clustering/cluster.py src/py/data/embgen/proximity_generator.py tools/mirror_parity.py docs/embGen_diagram.png
       - name: Commit
-        run: git commit -m "Import the five remaining files from the source repo" -m "Generated with Codebuff 🤖" -m "Co-Authored-By: Codebuff <noreply@codebuff.com>"
+        run: |
+          git commit -m "Import the five remaining files from the source repo" -m "Generated with Codebuff 🤖" -m "Co-Authored-By: Codebuff <noreply@codebuff.com>"
       - name: Push to main
-        run: git push origin HEAD:main
+        run: |
+          git push origin HEAD:main
       - name: Push to side branch
         if: failure()
-        run: git push origin HEAD:refs/heads/import-remaining
+        run: |
+          git push origin HEAD:refs/heads/import-remaining
