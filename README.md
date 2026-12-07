@@ -1,8 +1,8 @@
 ## Legal Disclaimer
 
-This repository is published by Commonwealth Bank of Australia for research, educational and community purposes only. It is not financial, investment, legal, tax or model-performance advice and must not be relied upon as such. It does not represent the systems, models or controls CBA uses in production, nor any commitment by CBA to adopt or use the content in production.
+This repository is published by Commonwealth Bank of Australia for research, educational and community purposes only. It is not financial, investment, legal, tax or model-performance advice and must not be relied upon as such. It does not represent the systems, models or controls CBA uses in production, nor any commitment by CBA to adopt or use the content in production.
 
-The content is provided “as is”, without warranty of any kind. To the maximum extent permitted by law, CBA excludes liability arising from or in connection with the content or its use. Views expressed by individual contributors are their own and do not necessarily represent the official views of CBA.
+The content is provided “as is”, without warranty of any kind. To the maximum extent permitted by law, CBA excludes liability arising from or in connection with the content or its use. Views expressed by individual contributors are their own and do not necessarily represent the official views of CBA.
 
 ---
 
