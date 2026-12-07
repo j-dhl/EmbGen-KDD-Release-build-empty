@@ -37,10 +37,10 @@ class EntityEmbeddingStorage:
         # Cache
         self._embeddings_cache = None
         
-        print(f"\u2705 EntityEmbeddingStorage initialized")
-        print(f"   \ud83d\udcc2 Directory: {self.embeddings_dir.name}")
-        print(f"   \ud83d\udcca Total entities: {len(self.master_index)}")
-        print(f"   \u2705 Valid entities: {len(self.entity_to_index)}")
+        print(f"✅ EntityEmbeddingStorage initialized")
+        print(f"   📂 Directory: {self.embeddings_dir.name}")
+        print(f"   📊 Total entities: {len(self.master_index)}")
+        print(f"   ✅ Valid entities: {len(self.entity_to_index)}")
     
     def _load_metadata(self):
         """Load metadata."""
@@ -69,7 +69,7 @@ class EntityEmbeddingStorage:
             if record['is_valid_entity']
         }
         
-        print(f"\u2705 Loaded: {self.embedding_set_name}")
+        print(f"✅ Loaded: {self.embedding_set_name}")
     
     def _load_embeddings(self) -> torch.Tensor:
         """Load embeddings with caching."""

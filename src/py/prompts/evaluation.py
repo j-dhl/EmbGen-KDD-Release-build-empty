@@ -40,7 +40,7 @@ class AnswerQualityJudge:
     """
 
     def system_prompt(self):
-        system_prompt = """You are an impartial expert evaluator of question\u2013answer pairs.
+        system_prompt = """You are an impartial expert evaluator of question–answer pairs.
 
 Your goal is to compare a PREDICTED_ANSWER from a model against a
 GROUND_TRUTH_ANSWER for a given QUESTION. You must output a single JSON object
